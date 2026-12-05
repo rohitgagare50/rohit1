@@ -26,36 +26,44 @@ The database currently contains the 16 internship domains, three duration packag
 
 6. Open the local URL shown by Vite (normally `http://localhost:3000`).
 
-## Import all 64 internship assignments
+## Import the 16 domain task PDFs
 
-The uploaded task pack contains **16 domain PDFs with four progressive assignments in each PDF**. Each assignment has been split into its own one-page task PDF. The source packs are preserved in `seed-assets/source-packs/` and the 64 individual assignment PDFs are in `seed-assets/tasks/<domain-slug>/`.
+The original task pack contains **16 domain PDFs (one PDF per internship domain) plus one index PDF**. Each domain PDF already contains four progressive tasks. Do not split these into 64 separate PDF files.
 
-To upload the 64 task PDFs and create their `task_templates` rows:
+1. Copy the 16 domain PDFs into `seed-assets/domain-pdfs/` in the project root. Keep the original filenames:
+   - `Inskillo_android-development_internship_tasks.pdf`
+   - `Inskillo_artificial-intelligence_internship_tasks.pdf`
+   - `Inskillo_business-development_internship_tasks.pdf`
+   - `Inskillo_cloud-computing_internship_tasks.pdf`
+   - `Inskillo_content-writing_internship_tasks.pdf`
+   - `Inskillo_cyber-security_internship_tasks.pdf`
+   - `Inskillo_data-analytics_internship_tasks.pdf`
+   - `Inskillo_data-science_internship_tasks.pdf`
+   - `Inskillo_digital-marketing_internship_tasks.pdf`
+   - `Inskillo_full-stack-development_internship_tasks.pdf`
+   - `Inskillo_graphic-design_internship_tasks.pdf`
+   - `Inskillo_java-development_internship_tasks.pdf`
+   - `Inskillo_machine-learning_internship_tasks.pdf`
+   - `Inskillo_python-development_internship_tasks.pdf`
+   - `Inskillo_ui-ux-design_internship_tasks.pdf`
+   - `Inskillo_web-development_internship_tasks.pdf`
 
-1. In Supabase Dashboard, open Project Settings / API Keys and copy the server-side `service_role` key or a server-side Secret API key. Never use this key in browser code and never commit it to Git.
-2. Put it only in your local, git-ignored `.env` file as one of:
-
-   ```env
-   SUPABASE_SERVICE_ROLE_KEY=your_server_side_key
-   # Or use the newer server-side Secret API key:
-   SUPABASE_SECRET_KEY=your_server_side_secret_key
-   ```
-
+2. In your local, git-ignored `.env` file, set `SUPABASE_URL` and the server-side `SUPABASE_SERVICE_ROLE_KEY` (or `SUPABASE_SECRET_KEY`). Never commit the real server-side key to GitHub or put it in browser code.
 3. Run:
 
    ```bash
    node --env-file=.env scripts/seed-task-pdfs.mjs
    ```
 
-The script is safe to re-run: it upserts each task by domain and title, uploads to the private `internship-files` bucket, and backfills task assignments for existing active/completed enrollments.
+The import script uploads **each domain PDF once** to the private `internship-files` bucket, then creates four task records (Task 01-04) that all point to that domain's PDF. Students download the domain PDF and complete only the relevant numbered task section. Each task has its own submission and review status.
 
 ### Assignment rules
 
-- 1-month package: Tasks 01-02 (2 tasks)
-- 2-month package: Tasks 01-03 (3 tasks)
-- 3-month package: Tasks 01-04 (all 4 tasks)
+- 1-month package: Task 01-02 (2 independently tracked tasks)
+- 2-month package: Task 01-03 (3 independently tracked tasks)
+- 3-month package: Task 01-04 (all 4 tasks)
 
-The task packs describe the assignments as progressive and recommend completing the first two milestones before applied/capstone work. So shorter durations receive the first tasks in sequence. Students download and submit each assigned task separately.
+The same domain PDF is used for all four task records; no PDF splitting or duplicate PDF files are required.
 
 ## First admin account
 
