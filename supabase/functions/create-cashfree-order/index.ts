@@ -7,7 +7,7 @@ Deno.serve(async (request: Request) => {
   let createdEnrollmentId: string | null = null;
   try {
     const user = await getRequestUser(request);
-    if (!user.email) return jsonResponse({ error: "Your account needs a verified email address before payment." }, 400);
+    if (!user.email) return jsonResponse({ error: "An email address is required on your account before payment." }, 400);
 
     const body = await request.json();
     const domainSlug = String(body.domain_slug ?? "");
