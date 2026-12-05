@@ -261,7 +261,7 @@ for (const domainSlug of importedDomains) {
     }).eq('id', enrollment.id);
     if (updateError) {
       errors += 1;
-      console.error(error.message);
+      console.error(updateError.message);
     }
   }
 }
