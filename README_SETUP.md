@@ -137,6 +137,19 @@ npm run build
 
 The project is a TanStack Start / Vite app. Choose a hosting target that supports the configured TanStack Start output. Set the same public Supabase URL and publishable key in the hosting provider's build environment. Do not add server-side service keys or Cashfree secrets to frontend build variables.
 
+## Deploy on Render
+
+This is a TanStack Start Node application (not a static-only site).
+
+- Runtime: Node.js 24.22.1
+- Build command: `npm ci --include=dev && npm run build`
+- Start command: `npm start`
+- Required Render environment: `NITRO_PRESET=render-com`, `HOST=0.0.0.0`
+- Public Supabase values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+- Server-side Supabase values for SSR: `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`
+
+Do not add a Supabase service-role key or Cashfree Client Secret to the Render frontend/build variables. Cashfree credentials belong in Supabase Edge Function Secrets.
+
 ## Current deployment readiness
 
 - Supabase database, RLS and private file bucket: created and checked.
