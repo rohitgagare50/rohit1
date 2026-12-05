@@ -1,0 +1,13 @@
+project_id = "jtsusjeaespebjznzcwh"
+
+[functions.cashfree-webhook]
+verify_jwt = false
+
+[functions.create-cashfree-order]
+verify_jwt = true
+
+[functions.verify-cashfree-payment]
+verify_jwt = true
+
+[functions.send-email-notification]
+verify_jwt = true
