@@ -27,7 +27,20 @@ export async function beginEnrollmentPayment(input: {
       profile: input.profile,
     },
   });
-  if (error) throw new Error(error.message || "Could not create the Cashfree payment order.");
+  if (error) {
+    let serverMessage = "";
+    try {
+      const context = (error as { context?: unknown }).context;
+      if (context && typeof (context as Response).clone === "function") {
+        const payload = await (context as Response).clone().json().catch(() => null);
+        if (typeof payload?.error === "string") serverMessage = payload.error;
+        else if (typeof payload?.message === "string") serverMessage = payload.message;
+      }
+    } catch {
+      // Keep the original Functions error if the response body cannot be read.
+    }
+    throw new Error(serverMessage || error.message || "Could not create the Cashfree payment order.");
+  }
   if (!data?.payment_session_id) throw new Error(data?.error || "Cashfree did not return a payment session.");
 
   // The pending enrollment is now stored server-side, so the sign-up metadata is no longer needed.
