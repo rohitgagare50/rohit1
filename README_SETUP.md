@@ -71,6 +71,14 @@ The index PDF is retained in the ZIP for reference but is not uploaded as a stud
 
 Do not create a public admin-registration form. Admin privileges must only be granted from the trusted Supabase SQL Editor / server-side admin workflow.
 
+## Email/password login (no email verification)
+
+This portal is configured for email + password login without a verification-email step. In the Supabase Dashboard, open **Authentication → Sign In / Providers → Email** and turn **Confirm email** OFF, then Save. This prevents signup confirmation emails and avoids the built-in hosted email confirmation rate limit.
+
+Dashboard shortcut: https://supabase.com/dashboard/project/jtsusjeaespebjznzcwh/auth/providers
+
+With confirmation disabled, Supabase treats the supplied email address as confirmed without proving ownership. Students must enter an email address they control because password recovery still depends on email. Keep password strength and the existing payment verification checks enabled. Payment activation continues to happen only after Cashfree server-side verification/webhook confirmation.
+
 ## Cashfree Payment Gateway
 
 The website code calls the deployed Supabase Edge Functions:
