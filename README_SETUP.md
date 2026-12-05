@@ -28,19 +28,21 @@ The database currently contains the 16 internship domains, three duration packag
 
 ## Import the 16 domain task PDFs
 
-The supplied `seed-assets` folder contains **16 original domain PDFs (one per internship domain) plus one index PDF**. Each domain PDF already includes four tasks. The project also has a 64-row `task-manifest.json` that stores the four task titles and descriptions per domain. The older split files in `seed-assets/tasks/` are not required and are not used by the import script.
+The original task pack contains **16 domain PDFs (one PDF per internship domain) plus one index PDF**. Each domain PDF includes four tasks. The 64-row `task-manifest.json` stores the four task titles and descriptions per domain.
 
-Keep these source files in the project:
-- `seed-assets/task-manifest.json`
-- All 16 PDFs in `seed-assets/source-packs/` (the index PDF is optional for the import)
+The original PDFs and manifest are bundled in one archive at:
 
-Run from the project root after setting the server-side Supabase credentials in your local git-ignored `.env` file:
+`seed-assets/inskillo-domain-task-pdfs.zip`
+
+The importer reads this ZIP directly; you do not need to extract it or create 64 separate PDFs.
+
+After adding the ZIP to the project repository and cloning/downloading the updated project, configure the server-side credentials in your local git-ignored `.env` file, then run from the project root:
 
 ```bash
 node --env-file=.env scripts/seed-task-pdfs.mjs
 ```
 
-The script uploads each of the 16 domain PDFs **once** to the private `internship-files` bucket. It creates four task records per domain using the original task titles/descriptions from the manifest; all four records reference that same domain PDF. Student submissions and review statuses remain separate for each task entry.
+The script uploads each of the 16 domain PDFs **once** to the private `internship-files` bucket. It then creates four independently tracked task records per domain from the manifest; all four records reference the same domain PDF.
 
 ### Assignment rules
 
@@ -48,7 +50,7 @@ The script uploads each of the 16 domain PDFs **once** to the private `internshi
 - 2-month package: Tasks 01-03 (3 independently tracked tasks)
 - 3-month package: Tasks 01-04 (all 4 tasks)
 
-There is no need to create or upload 64 separate PDFs.
+The index PDF is retained in the ZIP for reference but is not uploaded as a student task.
 
 ## First admin account
 
