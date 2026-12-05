@@ -120,7 +120,7 @@ export async function processSuccessfulPayment(orderId: string, cfPaymentId: str
     if (taskError) throw taskError;
   }
   const note = selected.length < required
-    ? `Only ${selected.length} of ${required} required unique task PDFs are available for this domain. Admin must upload ${required - selected.length} more task(s).`
+    ? `Only ${selected.length} of ${required} required task entries are available for this domain. The admin must finish configuring the four tasks in the domain PDF.`
     : null;
   const { count, error: countError } = await admin.from("assigned_tasks").select("id", { count: "exact", head: true }).eq("enrollment_id", enrollment.id);
   if (countError) throw countError;
