@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
@@ -12,12 +13,91 @@ if (!url || !serviceKey) {
   process.exit(1);
 }
 
-// Source of truth: the 64 task definitions in task-manifest.json.
-// Physical source files: exactly one original PDF per domain in source-packs/.
-// The older split files under seed-assets/tasks/ are intentionally not used.
-const manifestPath = join(root, 'seed-assets', 'task-manifest.json');
-const sourcePackDir = join(root, 'seed-assets', 'source-packs');
-const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+/** Read a regular ZIP without extracting it. Supports stored and DEFLATE entries. */
+function readZipEntries(zipBuffer) {
+  const minEocdSize = 22;
+  const maxCommentLength = 0xffff;
+  let eocdOffset = -1;
+  const searchStart = Math.max(0, zipBuffer.length - minEocdSize - maxCommentLength);
+
+  for (let offset = zipBuffer.length - minEocdSize; offset >= searchStart; offset -= 1) {
+    if (zipBuffer.readUInt32LE(offset) === 0x06054b50) {
+      eocdOffset = offset;
+      break;
+    }
+  }
+  if (eocdOffset < 0) throw new Error('Task asset archive is not a valid ZIP file (end record missing).');
+
+  const entryCount = zipBuffer.readUInt16LE(eocdOffset + 10);
+  let centralOffset = zipBuffer.readUInt32LE(eocdOffset + 16);
+  const entries = new Map();
+
+  for (let index = 0; index < entryCount; index += 1) {
+    if (zipBuffer.readUInt32LE(centralOffset) !== 0x02014b50) {
+      throw new Error('Task asset archive has an invalid central directory entry.');
+    }
+
+    const flags = zipBuffer.readUInt16LE(centralOffset + 8);
+    const method = zipBuffer.readUInt16LE(centralOffset + 10);
+    const compressedSize = zipBuffer.readUInt32LE(centralOffset + 20);
+    const uncompressedSize = zipBuffer.readUInt32LE(centralOffset + 24);
+    const nameLength = zipBuffer.readUInt16LE(centralOffset + 28);
+    const extraLength = zipBuffer.readUInt16LE(centralOffset + 30);
+    const commentLength = zipBuffer.readUInt16LE(centralOffset + 32);
+    const localHeaderOffset = zipBuffer.readUInt32LE(centralOffset + 42);
+    const fileName = zipBuffer.subarray(centralOffset + 46, centralOffset + 46 + nameLength).toString('utf8');
+
+    if (flags & 0x0001) throw new Error('Encrypted task ZIP entries are not supported: ' + fileName);
+    if (fileName.startsWith('/') || fileName.split('/').includes('..')) {
+      throw new Error('Unsafe path in task asset archive: ' + fileName);
+    }
+    if (zipBuffer.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+      throw new Error('Task asset archive has an invalid local file header: ' + fileName);
+    }
+
+    const localNameLength = zipBuffer.readUInt16LE(localHeaderOffset + 26);
+    const localExtraLength = zipBuffer.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + localNameLength + localExtraLength;
+    const compressed = zipBuffer.subarray(dataStart, dataStart + compressedSize);
+
+    let data;
+    if (method === 0) data = Buffer.from(compressed);
+    else if (method === 8) data = inflateRawSync(compressed);
+    else throw new Error('Unsupported ZIP compression method ' + method + ' for ' + fileName);
+
+    if (data.length !== uncompressedSize) throw new Error('Task asset archive size check failed for ' + fileName);
+    entries.set(fileName, data);
+    centralOffset += 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+const archivePath = join(root, 'seed-assets', 'inskillo-domain-task-pdfs.zip');
+const legacyManifestPath = join(root, 'seed-assets', 'task-manifest.json');
+let manifest;
+let sourceBytesFor;
+
+try {
+  const archive = readZipEntries(await readFile(archivePath));
+  const manifestBytes = archive.get('task-manifest.json');
+  if (!manifestBytes) throw new Error('The archive is missing task-manifest.json.');
+  manifest = JSON.parse(manifestBytes.toString('utf8'));
+  sourceBytesFor = (fileName) => {
+    const bytes = archive.get('source-packs/' + fileName);
+    if (!bytes) throw new Error('The archive is missing source-packs/' + fileName);
+    return bytes;
+  };
+  console.log('Reading original domain PDFs from seed-assets/inskillo-domain-task-pdfs.zip');
+} catch (archiveError) {
+  // Backward-compatible path for a project with extracted source-packs/ files.
+  try {
+    manifest = JSON.parse(await readFile(legacyManifestPath, 'utf8'));
+    sourceBytesFor = (fileName) => readFile(join(root, 'seed-assets', 'source-packs', fileName));
+    console.log('Reading original domain PDFs from seed-assets/source-packs/');
+  } catch {
+    throw new Error('Task files not found. Add seed-assets/inskillo-domain-task-pdfs.zip or extract task-manifest.json and source-packs/. ' + archiveError.message);
+  }
+}
 
 if (!Array.isArray(manifest) || manifest.length !== 64) {
   throw new Error('Expected 64 task definitions (4 per domain) in task-manifest.json; found ' + (manifest?.length ?? 0) + '.');
@@ -33,13 +113,11 @@ for (const task of manifest) {
   grouped.set(task.domain_slug, group);
 }
 
-if (grouped.size !== 16) {
-  throw new Error('Expected exactly 16 domain groups in task-manifest.json; found ' + grouped.size + '.');
-}
+if (grouped.size !== 16) throw new Error('Expected exactly 16 domain groups; found ' + grouped.size + '.');
 for (const [domainSlug, tasks] of grouped) {
   const sourceFiles = new Set(tasks.map((task) => task.source_pdf));
   const taskNumbers = new Set(tasks.map((task) => Number(task.task_number)));
-  if (tasks.length !== 4 || sourceFiles.size !== 1 || [1, 2, 3, 4].some((n) => !taskNumbers.has(n))) {
+  if (tasks.length !== 4 || sourceFiles.size !== 1 || [1, 2, 3, 4].some((number) => !taskNumbers.has(number))) {
     throw new Error('Domain ' + domainSlug + ' must have Tasks 01-04 and exactly one shared source PDF.');
   }
 }
@@ -56,16 +134,14 @@ let errors = 0;
 for (const [domainSlug, tasks] of grouped) {
   try {
     const sourcePdf = tasks[0].source_pdf;
-    const domain = await client
+    const { data: domain, error: domainError } = await client
       .from('internship_domains')
       .select('id,name')
       .eq('slug', domainSlug)
       .single();
-    if (domain.error || !domain.data) {
-      throw new Error('Domain ' + domainSlug + ' is missing. Run the Supabase setup first.');
-    }
+    if (domainError || !domain) throw new Error('Domain ' + domainSlug + ' is missing. Run the Supabase setup first.');
 
-    const bytes = await readFile(join(sourcePackDir, sourcePdf));
+    const bytes = await sourceBytesFor(sourcePdf);
     const storagePath = 'task-packs/' + domainSlug + '/' + sourcePdf;
     const { error: uploadError } = await client.storage.from(bucket).upload(storagePath, bytes, {
       contentType: 'application/pdf',
@@ -75,7 +151,7 @@ for (const [domainSlug, tasks] of grouped) {
 
     for (const task of tasks.sort((a, b) => Number(a.task_number) - Number(b.task_number))) {
       const { error: rowError } = await client.from('task_templates').upsert({
-        domain_id: domain.data.id,
+        domain_id: domain.id,
         title: task.title,
         description: task.description || ('Complete Task ' + String(task.task_number).padStart(2, '0') + ' from the domain task PDF.'),
         storage_path: storagePath,
@@ -88,14 +164,14 @@ for (const [domainSlug, tasks] of grouped) {
 
     importedPacks += 1;
     importedDomains.add(domainSlug);
-    console.log('Imported one PDF for ' + domain.data.name + ' and mapped ' + tasks.length + ' tasks to it.');
+    console.log('Imported one PDF for ' + domain.name + ' and mapped ' + tasks.length + ' tasks to it.');
   } catch (error) {
     errors += 1;
     console.error('FAILED ' + domainSlug + ': ' + error.message);
   }
 }
 
-// Backfill active/completed enrollments. 1 month gets 2 tasks, 2 months gets 3, 3 months gets 4.
+// Backfill active/completed paid enrollments. 1 month gets 2 tasks, 2 months gets 3, 3 months gets 4.
 for (const domainSlug of importedDomains) {
   const { data: domain, error: domainError } = await client
     .from('internship_domains')
@@ -185,7 +261,7 @@ for (const domainSlug of importedDomains) {
     }).eq('id', enrollment.id);
     if (updateError) {
       errors += 1;
-      console.error(updateError.message);
+      console.error(error.message);
     }
   }
 }
